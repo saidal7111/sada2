@@ -22,14 +22,27 @@ footer{padding:6px;background:linear-gradient(#eee,#aaa);border-top:1px solid #8
 footer button{padding:5px 7px}footer input{flex:1}
 .dark{color:#fff;background:rgba(20,30,36,.72)}
 meter{width:100%}small{display:block;padding:6px 8px;background:#eee;color:#222}
+
+#bg{position:fixed;inset:-2px;z-index:-1;background:linear-gradient(160deg,#1d3b4f,#0b0d14 60%,#2a1b3d) center/cover no-repeat}
+body{background:#0b0d14;color:#fff;min-height:100dvh;align-items:center}
+main,header,footer,.box,small,button,select,.file,.dark,#list{background:rgba(0,0,0,.14)!important;color:#fff;border-color:rgba(255,255,255,.25)!important;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+main{border-radius:18px}
+h2{border-color:rgba(255,255,255,.2)}option{color:#000;text-shadow:none}
+button,.file,select,.box,#list{border-radius:10px}
+button[aria-pressed=true]{background:rgba(70,200,230,.45)!important}
+#list{grid-column:2;height:190px;overflow-y:auto;border:1px solid;margin-top:4px}
+#list button{display:block;width:100%;border:0;border-radius:0;background:transparent!important}
+#list button[aria-pressed=true]{background:rgba(70,150,255,.6)!important}
+.cols{display:block}#list{height:200px}.box label{display:block;margin-top:8px}
 </style></head><body>
+<div id="bg"></div>
 <main>
 <header><h1><i>FX HD</i>Settings</h1><select aria-label="device"><option>Sada Audio</option></select><button id="help" aria-label="help">?</button></header>
 <section id="fx"><h2>Effects</h2>
 <p>Audio effects enhance your voice and music.</p>
 <label><input type="checkbox" id="enable"> Enable Audio Effects</label>
 <div class="box cols"><div>Environment</div>
-<div>Active Preset<br><b id="active"></b><select id="preset" size="6"></select></div>
+<div>Active Preset<br><b id="active"></b><div id="list"></div></div>
 <label>Effects Amount :<b id="v-amount"></b><input type="range" id="amount" min="0" max="100"></label></div>
 </section>
 <section id="voice" class="dark" hidden>
@@ -56,7 +69,7 @@ meter{width:100%}small{display:block;padding:6px 8px;background:#eee;color:#222}
 <script>
 const $=id=>document.getElementById(id);
 // [name, seconds, decay, predelay s, lowpass Hz]
-const PRESETS=[["Church",4,2.5,.04,6000],["Concert Hall",2.8,2.5,.03,8000],["Garage",1.2,2,.01,7000],["Haunted Cavern",6,1.8,.08,3500],["Indoor Arena",3.5,2,.06,5000],["Jazz Club",1,3,.015,4500],["Living Room",.6,3,.005,6000],["Opera House",2.4,2.8,.035,7500],["Small Room",.35,3,.003,8000],["Theater",1.6,2.6,.025,7000]];
+const PRESETS=[["Church",4.5,5000,0.045,0.09,0.2],["Concert Hall",3.2,7000,0.032,0.07,0.15],["Garage",1.6,5500,0.012,0.035,0.3],["Haunted Cavern",6.5,3200,0.06,0.23,0.45],["Indoor Arena",4.8,4200,0.07,0.17,0.35],["Jazz Club",1.3,4500,0.018,0.04,0.1],["Living Room",0.6,5000,0.006,0.02,0.05],["Opera House",2.8,6500,0.038,0.08,0.18],["Small Room",0.4,7000,0.004,0.015,0.05],["Theater",1.9,6000,0.028,0.055,0.15]];
 const DEF={enable:true,preset:3,amount:60,speed:1,rev:false,piece:420,appVol:100,micVol:100,bass:0,treble:0,pan:0,on:"both"};
 const FMT={amount:v=>v+"%",speed:v=>"x"+(+v).toFixed(2),piece:v=>v+" ms",appVol:v=>v+"%",micVol:v=>v+"%",bass:v=>v+" dB",treble:v=>v+" dB",pan:v=>v};
 let S={...DEF};
@@ -102,6 +115,8 @@ function init(){
   N.mic.connect(N.dry);N.mic.connect(N.micSend);
   N.app.connect(N.dry);N.app.connect(N.appSend);
   N.micSend.connect(N.pre);N.appSend.connect(N.pre);
+  N.echo=C.createDelay(1);N.fb=g();N.fbLp=f("lowpass",2800);N.eg=g();
+  N.pre.connect(N.echo);N.echo.connect(N.fbLp).connect(N.fb).connect(N.echo);N.echo.connect(N.eg);N.eg.connect(N.lp);N.eg.connect(N.wet);
   N.pre.connect(N.lp).connect(N.conv).connect(N.wet).connect(N.bass);
   N.dry.connect(N.bass).connect(N.treble).connect(N.pan).connect(N.lim).connect(N.an).connect(N.master=g()).connect(C.destination);N.master.gain.value=+$("master").value;
   N.lim.threshold.value=-6;N.lim.ratio.value=20;N.lim.attack.value=.003;
@@ -111,21 +126,27 @@ function init(){
  })().catch(e=>{starting=null;say("تعذر تشغيل محرك الصوت: "+e.message);throw e});
 }
 function makeIR(){
- const [,sec,decay]=PRESETS[S.preset],len=Math.floor(C.sampleRate*sec),b=C.createBuffer(2,len,C.sampleRate);
- for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len)**decay}
- N.conv.buffer=b;
+ const [,rt,damp]=PRESETS[S.preset],sr=C.sampleRate,len=Math.floor(sr*rt),b=C.createBuffer(2,len,sr);
+ for(let c=0;c<2;c++){const d=b.getChannelData(c);let y=0,e=0;
+  for(let i=0;i<len;i++){const t=i/sr,hz=damp*Math.pow(.15,t/rt),a=1-Math.exp(-2*Math.PI*hz/sr);
+   y+=a*((Math.random()*2-1)-y);d[i]=y*Math.pow(10,-3*t/rt)*Math.min(1,t/.02)}
+  for(let k=1;k<=8;k++){const i=Math.floor(sr*(.007*k+Math.random()*.006));if(i<len)d[i]+=(Math.random()<.5?-1:1)*.5/Math.sqrt(k)}
+  for(let i=0;i<len;i++)e+=d[i]*d[i];
+  const g=1/Math.sqrt(e||1);for(let i=0;i<len;i++)d[i]*=g}
+ N.conv.normalize=false;N.conv.buffer=b;
 }
 function apply(){
  $("active").textContent=PRESETS[S.preset][0];
  for(const k in FMT){$(k).value=S[k];$("v-"+k).textContent=FMT[k](S[k])}
- $("enable").checked=S.enable;$("rev").checked=S.rev;$("preset").value=S.preset;
+ $("enable").checked=S.enable;$("rev").checked=S.rev;[...$("list").children].forEach((b,i)=>b.setAttribute("aria-pressed",i===S.preset));
  document.querySelectorAll("[data-on]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.on===S.on));
  if(!N)return;
- const set=(p,v)=>p.setTargetAtTime(v,C.currentTime,.02),amt=S.enable?S.amount/100:0,[,,,pre,lp]=PRESETS[S.preset];
+ const set=(p,v)=>p.setTargetAtTime(v,C.currentTime,.02),amt=S.enable?S.amount/100:0,[,,damp,pre,et,efb]=PRESETS[S.preset];
  set(N.mic.gain,S.micVol/100);set(N.app.gain,S.appVol/100);
  set(N.micSend.gain,S.on!=="app"?1:0);set(N.appSend.gain,S.on!=="mic"?1:0);
- set(N.wet.gain,amt*1.2);set(N.dry.gain,1-amt*.3);
- set(N.pre.delayTime,pre);set(N.lp.frequency,lp);
+ set(N.wet.gain,amt*1.8);set(N.dry.gain,1-amt*.35);
+ set(N.echo.delayTime,et);set(N.fb.gain,S.enable?efb:0);set(N.eg.gain,efb);
+ set(N.pre.delayTime,pre);set(N.lp.frequency,damp*1.6);
  set(N.bass.gain,+S.bass);set(N.treble.gain,+S.treble);set(N.pan.pan,+S.pan);
  for(const [k,v] of [["speed",+S.speed],["rev",+S.rev],["piece",+S.piece]])N.voice.parameters.get(k).value=v;
 }
@@ -155,11 +176,12 @@ $("play").onclick=async()=>{
 $("player").onplay=()=>$("play").textContent="❚❚";
 $("player").onpause=()=>$("play").textContent="▶";
 $("file").onchange=e=>{const f=e.target.files[0];if(!f)return;if(fileURL)URL.revokeObjectURL(fileURL);fileURL=URL.createObjectURL(f);$("player").src=fileURL;$("play").textContent="▶";$("fname").textContent=f.name};
-$("bgfile").onchange=e=>{const f=e.target.files[0];if(f)document.querySelector("main").style.backgroundImage=`url(${URL.createObjectURL(f)})`};
+const skin=u=>$("bg").style.backgroundImage=`url(${u})`;
+try{const u=localStorage.getItem("sada2bg");if(u)skin(u)}catch{}
+$("bgfile").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const im=await createImageBitmap(f),k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;c.getContext("2d").drawImage(im,0,0,c.width,c.height);const u=c.toDataURL("image/jpeg",.82);skin(u);localStorage.setItem("sada2bg",u)}catch{skin(URL.createObjectURL(f))}};
 $("tone").onclick=async()=>{await init();C.resume();const o=C.createOscillator(),g=C.createGain();g.gain.value=.3;o.connect(g).connect(N.dry);o.start();o.stop(C.currentTime+.6)};
 
-PRESETS.forEach((p,i)=>$("preset").add(new Option(p[0],i)));
-$("preset").onchange=e=>{S.preset=+e.target.value;if(N)makeIR();apply()};
+PRESETS.forEach((p,i)=>{const b=document.createElement("button");b.textContent=p[0];b.onclick=()=>{S.preset=i;if(N)makeIR();apply()};$("list").append(b)});
 for(const k in FMT)$(k).oninput=e=>{S[k]=+e.target.value;apply()};
 for(const k of ["enable","rev"])$(k).onchange=e=>{S[k]=e.target.checked;apply()};
 document.querySelectorAll("[data-on]").forEach(b=>b.onclick=()=>{S.on=b.dataset.on;apply()});

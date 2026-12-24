@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en" dir="ltr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>استوديو الصدى 2</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#17181d;color:#222;font:13px Tahoma,Verdana,sans-serif;padding:env(safe-area-inset-top) 4px env(safe-area-inset-bottom)}
+main{width:100%;max-width:460px;background:#fff center/cover;border:1px solid #999;border-radius:6px 6px 2px 2px;overflow:hidden}
+header,footer,.row{display:flex;gap:6px;align-items:center}
+header{padding:6px 8px;border-bottom:1px solid #bbb;background:linear-gradient(#fff,#e8e8ee)}
+h1{font-size:14px;margin:0;flex:1}h1 i{background:#111;color:#fff;padding:1px 4px;margin-right:4px}
+h2{font-size:12px;text-align:center;margin:0;padding:7px;border-bottom:1px solid #ccc}
+section{padding:8px;min-height:290px}section[hidden]{display:none}
+.box{background:#d8d8d8;border-radius:8px;padding:8px}
+.cols{display:grid;grid-template-columns:1fr 1.5fr 1.3fr;gap:8px}
+button,select,.file{font:inherit;color:#222;background:linear-gradient(#fff,#d5d5d5);border:1px solid #888;border-radius:3px;padding:6px 9px;min-width:0;text-align:center}
+select[size]{width:100%;background:#fff;padding:0}option:checked{background:#0a57c2;color:#fff}
+button[aria-pressed=true]{background:#0b4f6c;color:#fff}
+input[type=range]{width:100%;min-width:0;accent-color:#1d7383}input[type=file]{display:none}
+label.s{display:block;margin:9px 0}
+footer{padding:6px;background:linear-gradient(#eee,#aaa);border-top:1px solid #888}
+footer button{padding:5px 7px}footer input{flex:1}
+.dark{color:#fff;background:rgba(20,30,36,.72)}
+meter{width:100%}small{display:block;padding:6px 8px;background:#eee;color:#222}
+</style></head><body>
+<main>
+<header><h1><i>FX HD</i>Settings</h1><select aria-label="device"><option>Sada Audio</option></select><button id="help" aria-label="help">?</button></header>
+<section id="fx"><h2>Effects</h2>
+<p>Audio effects enhance your voice and music.</p>
+<label><input type="checkbox" id="enable"> Enable Audio Effects</label>
+<div class="box cols"><div>Environment</div>
+<div>Active Preset<br><b id="active"></b><select id="preset" size="6"></select></div>
+<label>Effects Amount :<b id="v-amount"></b><input type="range" id="amount" min="0" max="100"></label></div>
+</section>
+<section id="voice" class="dark" hidden>
+<div class="row"><b style="flex:1">Effects -&gt; Voice &amp; App</b><button id="save">Save</button></div>
+<label class="s">Voice Speed <b id="v-speed"></b><input type="range" id="speed" min="0.5" max="2" step="0.05"></label>
+<label class="s"><input type="checkbox" id="rev"> Reverse Voice <b id="v-piece"></b> pieces<input type="range" id="piece" min="100" max="1500"></label>
+<label class="s">App Volume <b id="v-appVol"></b><input type="range" id="appVol" min="0" max="200"></label>
+<label class="s">Mic Volume <b id="v-micVol"></b><input type="range" id="micVol" min="0" max="500"></label>
+<div class="row">Reverb on <button data-on="mic">My Voice</button><button data-on="app">App Audio</button><button data-on="both">Both</button></div>
+<p class="row">App Source <span id="fname" style="flex:1;overflow:hidden;white-space:nowrap">none</span><label class="file">Open<input type="file" id="file" accept="audio/*,video/*"></label></p>
+</section>
+<section id="mix" hidden><h2>Mixer</h2><div class="box">
+<label class="s">Bass <b id="v-bass"></b><input type="range" id="bass" min="-15" max="15"></label>
+<label class="s">Treble <b id="v-treble"></b><input type="range" id="treble" min="-15" max="15"></label>
+<label class="s">Balance L / R <b id="v-pan"></b><input type="range" id="pan" min="-1" max="1" step="0.1"></label></div>
+<p><label class="file">Choose skin picture<input type="file" id="bgfile" accept="image/*"></label></p>
+</section>
+<section id="diag" hidden><h2>Diagnostics</h2><p>Play a test tone and watch the output level.</p>
+<button id="tone">Test tone</button><p><meter id="level" min="0" max="1"></meter></p><div id="info"></div></section>
+<footer><button id="reset">Default</button><button data-tab="fx" aria-pressed="true" aria-label="effects">✨</button><button data-tab="voice" aria-label="voice and app">🎙️</button><button data-tab="mix" aria-label="mixer">🎚️</button><button data-tab="diag" aria-label="diagnostics">🩺</button><button id="mic">Mic</button><button id="play">▶</button><input type="range" id="master" min="0" max="1" step="0.01" value="1" aria-label="master volume"></footer>
+<small id="status" role="status" dir="rtl">البس سماعات قبل تشغيل المايك.</small>
+<audio id="player" loop playsinline></audio>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+// [name, seconds, decay, predelay s, lowpass Hz]
+const PRESETS=[["Church",4,2.5,.04,6000],["Concert Hall",2.8,2.5,.03,8000],["Garage",1.2,2,.01,7000],["Haunted Cavern",6,1.8,.08,3500],["Indoor Arena",3.5,2,.06,5000],["Jazz Club",1,3,.015,4500],["Living Room",.6,3,.005,6000],["Opera House",2.4,2.8,.035,7500],["Small Room",.35,3,.003,8000],["Theater",1.6,2.6,.025,7000]];
+const DEF={enable:true,preset:3,amount:60,speed:1,rev:false,piece:420,appVol:100,micVol:100,bass:0,treble:0,pan:0,on:"both"};
+const FMT={amount:v=>v+"%",speed:v=>"x"+(+v).toFixed(2),piece:v=>v+" ms",appVol:v=>v+"%",micVol:v=>v+"%",bass:v=>v+" dB",treble:v=>v+" dB",pan:v=>v};
+let S={...DEF};
+try{S={...DEF,...JSON.parse(localStorage.getItem("sada2")||"{}")}}catch{}
+S.rev=false;
+
+// Live pitch shift (two crossfaded delay taps) and chunked reverse
+const WORKLET=`
+class V extends AudioWorkletProcessor{
+ constructor(){super();this.N=1<<17;this.b=new Float32Array(this.N);this.w=0;this.p=0;this.r=new Float32Array(sampleRate*2);this.o=new Float32Array(sampleRate*2);this.i=0;this.len=0}
+ static get parameterDescriptors(){return[{name:"speed",defaultValue:1},{name:"rev",defaultValue:0},{name:"piece",defaultValue:420}]}
+ read(d){let x=(this.w-d+this.N)%this.N,i=x|0,f=x-i;return this.b[i]*(1-f)+this.b[(i+1)%this.N]*f}
+ process(ins,outs,P){
+  const x=ins[0][0],y=outs[0][0],s=P.speed[0],rev=P.rev[0]>.5,W=sampleRate*.06;
+  const L=Math.floor(P.piece[0]*sampleRate/1000);
+  if(L!==this.len){this.len=L;this.i=0;this.o.fill(0)}
+  for(let n=0;n<y.length;n++){
+   this.b[this.w]=x?x[n]:0;let v=this.b[this.w];
+   if(Math.abs(s-1)>.001){this.p=(this.p+(1-s)/W+1)%1;const q=(this.p+.5)%1;
+    v=this.read(this.p*W+2)*Math.sin(Math.PI*this.p)**2+this.read(q*W+2)*Math.sin(Math.PI*q)**2}
+   this.w=(this.w+1)%this.N;
+   if(rev){const i=this.i,fade=Math.min(1,i/200,(L-i)/200);y[n]=this.o[L-1-i]*fade;this.r[i]=v;
+    if(++this.i>=L){this.o.set(this.r.subarray(0,L));this.i=0}}else y[n]=v;
+  }
+  for(let c=1;c<outs[0].length;c++)outs[0][c].set(y);
+  return true}
+}
+registerProcessor("voice",V)`;
+
+let C,N,starting,micStream,micSrc,fileURL;
+function init(){
+ return starting||=(async()=>{
+  if(navigator.audioSession)navigator.audioSession.type="play-and-record";
+  C=new (window.AudioContext||window.webkitAudioContext)({latencyHint:"interactive"});
+  C.resume();
+  const u=URL.createObjectURL(new Blob([WORKLET],{type:"text/javascript"}));
+  await C.audioWorklet.addModule(u);
+  const g=()=>C.createGain(),f=(type,hz)=>{const n=C.createBiquadFilter();n.type=type;n.frequency.value=hz;return n};
+  N={voice:new AudioWorkletNode(C,"voice",{channelCount:1,channelCountMode:"explicit",outputChannelCount:[1]}),
+   mic:g(),app:g(),dry:g(),micSend:g(),appSend:g(),pre:C.createDelay(1),lp:f("lowpass",6000),conv:C.createConvolver(),wet:g(),
+   bass:f("lowshelf",200),treble:f("highshelf",4000),pan:C.createStereoPanner(),lim:C.createDynamicsCompressor(),an:C.createAnalyser()};
+  N.voice.connect(N.mic);
+  N.mic.connect(N.dry);N.mic.connect(N.micSend);
+  N.app.connect(N.dry);N.app.connect(N.appSend);
+  N.micSend.connect(N.pre);N.appSend.connect(N.pre);
+  N.pre.connect(N.lp).connect(N.conv).connect(N.wet).connect(N.bass);
+  N.dry.connect(N.bass).connect(N.treble).connect(N.pan).connect(N.lim).connect(N.an).connect(N.master=g()).connect(C.destination);N.master.gain.value=+$("master").value;
+  N.lim.threshold.value=-6;N.lim.ratio.value=20;N.lim.attack.value=.003;
+  C.createMediaElementSource($("player")).connect(N.app);
+  makeIR();apply();meter();
+  $("info").textContent=`معدل العينات ${C.sampleRate} Hz، التأخير الأساسي ${((C.baseLatency||0)*1000).toFixed(0)} ms`;
+ })().catch(e=>{starting=null;say("تعذر تشغيل محرك الصوت: "+e.message);throw e});
+}
+function makeIR(){
+ const [,sec,decay]=PRESETS[S.preset],len=Math.floor(C.sampleRate*sec),b=C.createBuffer(2,len,C.sampleRate);
+ for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len)**decay}
+ N.conv.buffer=b;
+}
+function apply(){
+ $("active").textContent=PRESETS[S.preset][0];
+ for(const k in FMT){$(k).value=S[k];$("v-"+k).textContent=FMT[k](S[k])}
+ $("enable").checked=S.enable;$("rev").checked=S.rev;$("preset").value=S.preset;
+ document.querySelectorAll("[data-on]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.on===S.on));
+ if(!N)return;
+ const set=(p,v)=>p.setTargetAtTime(v,C.currentTime,.02),amt=S.enable?S.amount/100:0,[,,,pre,lp]=PRESETS[S.preset];
+ set(N.mic.gain,S.micVol/100);set(N.app.gain,S.appVol/100);
+ set(N.micSend.gain,S.on!=="app"?1:0);set(N.appSend.gain,S.on!=="mic"?1:0);
+ set(N.wet.gain,amt*1.2);set(N.dry.gain,1-amt*.3);
+ set(N.pre.delayTime,pre);set(N.lp.frequency,lp);
+ set(N.bass.gain,+S.bass);set(N.treble.gain,+S.treble);set(N.pan.pan,+S.pan);
+ for(const [k,v] of [["speed",+S.speed],["rev",+S.rev],["piece",+S.piece]])N.voice.parameters.get(k).value=v;
+}
+function meter(){
+ const d=new Float32Array(N.an.fftSize);
+ (function loop(){N.an.getFloatTimeDomainData(d);$("level").value=Math.max(...d.map(Math.abs));requestAnimationFrame(loop)})();
+}
+function say(t){$("status").textContent=t}
+
+$("mic").onclick=async()=>{
+ const btn=$("mic");btn.disabled=true;
+ try{
+  await init();C.resume();
+  if(micStream){micStream.getTracks().forEach(t=>t.stop());micSrc.disconnect();micStream=null;btn.textContent="Mic";say("المايك متوقف")}
+  else{micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+   micSrc=C.createMediaStreamSource(micStream);micSrc.connect(N.voice);btn.textContent="Mic ●";say("المايك شغال")}
+ }catch(e){say("ما قدرت أفتح المايك. اسمح له من إعدادات المتصفح. ("+e.name+")")}
+ btn.disabled=false;
+};
+$("play").onclick=async()=>{
+ const p=$("player");
+ if(!fileURL)return say("افتح ملف أول من زر 🎙️ ثم Open");
+ const ready=init();C.resume();
+ if(p.paused){p.play().catch(e=>say("ما اشتغل الملف: "+e.message))}else p.pause();
+ await ready;
+};
+$("player").onplay=()=>$("play").textContent="❚❚";
+$("player").onpause=()=>$("play").textContent="▶";
+$("file").onchange=e=>{const f=e.target.files[0];if(!f)return;if(fileURL)URL.revokeObjectURL(fileURL);fileURL=URL.createObjectURL(f);$("player").src=fileURL;$("play").textContent="▶";$("fname").textContent=f.name};
+$("bgfile").onchange=e=>{const f=e.target.files[0];if(f)document.querySelector("main").style.backgroundImage=`url(${URL.createObjectURL(f)})`};
+$("tone").onclick=async()=>{await init();C.resume();const o=C.createOscillator(),g=C.createGain();g.gain.value=.3;o.connect(g).connect(N.dry);o.start();o.stop(C.currentTime+.6)};
+
+PRESETS.forEach((p,i)=>$("preset").add(new Option(p[0],i)));
+$("preset").onchange=e=>{S.preset=+e.target.value;if(N)makeIR();apply()};
+for(const k in FMT)$(k).oninput=e=>{S[k]=+e.target.value;apply()};
+for(const k of ["enable","rev"])$(k).onchange=e=>{S[k]=e.target.checked;apply()};
+document.querySelectorAll("[data-on]").forEach(b=>b.onclick=()=>{S.on=b.dataset.on;apply()});
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>document.querySelectorAll("[data-tab]").forEach(x=>{x.setAttribute("aria-pressed",x===b);$(x.dataset.tab).hidden=x!==b}));
+$("save").onclick=()=>{try{localStorage.setItem("sada2",JSON.stringify(S));say("انحفظت الإعدادات")}catch{say("المتصفح منع الحفظ")}};
+$("reset").onclick=()=>{S={...DEF};if(N)makeIR();apply();say("رجعت للافتراضي")};
+$("master").oninput=e=>{if(N)N.master.gain.value=+e.target.value};
+$("help").onclick=()=>say("إذا سمعت صوتك معكوس تأكد إن Reverse Voice مطفي.");
+apply();
+</script>
+</body></html>
